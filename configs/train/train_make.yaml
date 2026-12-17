@@ -1,0 +1,69 @@
+# 공식 baseline 학습 config — 3지역(train_data), 1/2 서브샘플
+# train = train_half 39,006 scene / val = val_full 8,966 (3지역 시간순 마지막 날짜)
+# 코드북 = train_half 재생성본(smart/tokens). 60ep cosine, 8 GPU.
+# 공식 성적: test minADE₁ 1.2834 / minADE₆ 0.8157 / ES 6.301
+time_info: &time_info
+  num_historical_steps: 11
+  num_future_steps: 80
+  use_intention: True
+  token_size: 2048
+
+Dataset:
+  root:
+  train_batch_size: 1
+  val_batch_size: 1
+  test_batch_size: 1
+  shuffle: True
+  num_workers: 4
+  pin_memory: True
+  persistent_workers: True
+  train_raw_dir: ["data/processed/train_unseen_half_turnup"]
+  val_raw_dir: ["data/processed/val_quick"] 
+  test_raw_dir:
+  transform: WaymoTargetBuilder
+  train_processed_dir:
+  val_processed_dir:
+  test_processed_dir:
+  dataset: "scalable"
+  <<: *time_info
+
+Trainer:
+  strategy: ddp_find_unused_parameters_false
+  accelerator: "gpu"
+  devices: 1
+  max_epochs: 10
+  check_val_every_n_epoch: 1
+  ckpt_every_n_epochs: 1
+  save_ckpt_path:
+  num_nodes: 1
+  mode:
+  ckpt_path:
+  precision: 32
+  accumulate_grad_batches: 1
+  limit_train_batches: 0.7
+
+Model:
+  mode: "train"
+  predictor: "smart"
+  dataset: "waymo"
+  input_dim: 2
+  hidden_dim: 128
+  output_dim: 2
+  output_head: False
+  num_heads: 8
+  <<: *time_info
+  head_dim: 16
+  dropout: 0.1
+  num_freq_bands: 64
+  lr: 0.00001
+  warmup_steps: 0
+  total_steps: 10
+  inference_val_every_n_epochs: 1 
+  decoder:
+    <<: *time_info
+    num_map_layers: 3
+    num_agent_layers: 6
+    a2a_radius: 60
+    pl2pl_radius: 10
+    pl2a_radius: 30
+    time_span: 30

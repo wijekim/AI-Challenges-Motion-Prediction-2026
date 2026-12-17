@@ -1,0 +1,73 @@
+# CAT-K(Closest-Among-Top-K, arxiv 2412.05334) closed-loop 2단계 파인튜닝 config.
+# 1단계(map_cls_loss 연결한 일반 teacher-forcing 파인튜닝)가 끝난 체크포인트를
+# --pretrain_ckpt로 받아서, 이 config로 "짧게" 이어서 돌리는 용도.
+# train_make.yaml과 Dataset/decoder 구조는 동일, lr/에폭/cat_k_* 만 다름.
+time_info: &time_info
+  num_historical_steps: 11
+  num_future_steps: 80
+  use_intention: True
+  token_size: 2048
+
+Dataset:
+  root:
+  train_batch_size: 1
+  val_batch_size: 1
+  test_batch_size: 1
+  shuffle: True
+  num_workers: 4
+  pin_memory: True
+  persistent_workers: True
+  train_raw_dir: ["data/processed/train_unseen_half"]
+  val_raw_dir:
+  test_raw_dir:
+  transform: WaymoTargetBuilder
+  train_processed_dir:
+  val_processed_dir:
+  test_processed_dir:
+  dataset: "scalable"
+  <<: *time_info
+
+Trainer:
+  strategy: ddp_find_unused_parameters_false
+  accelerator: "gpu"
+  devices: 1
+  max_epochs: 8          # 1단계보다 짧게 — closed-loop라 스텝당 더 느림
+  check_val_every_n_epoch: 1
+  ckpt_every_n_epochs: 1
+  save_ckpt_path:
+  num_nodes: 1
+  mode:
+  ckpt_path:
+  precision: 32
+  accumulate_grad_batches: 1
+
+Model:
+  mode: "train"
+  predictor: "smart"
+  dataset: "waymo"
+  input_dim: 2
+  hidden_dim: 128
+  output_dim: 2
+  output_head: False
+  num_heads: 8
+  <<: *time_info
+  head_dim: 16
+  dropout: 0.1
+  num_freq_bands: 64
+  lr: 0.000005           # 1단계(5e-5)의 1/10 — CAT-K 논문 비율과 동일
+  warmup_steps: 0
+  total_steps: 8          # max_epochs와 맞춤(epoch-anchored LR 스케줄 버그 감안)
+  inference_val_every_n_epochs: 1
+  map_loss_weight: 0.1
+  cat_k_num_k: 32          # CAT-K 핵심 스위치 — 0이면 꺼짐(기존 방식), 논문 기준값 32
+  cat_k_temp: 1.0e-5       # 주의: YAML 1.1은 소수점 없는 지수표기(1e-5)를 문자열로 파싱함 —
+                           # 반드시 1.0e-5처럼 소수점을 붙여야 float로 인식됨.
+                           # 논문 comment: "catk = topk_prob_sampled_with_dist with temp=1e-5"
+  decoder:
+    <<: *time_info
+    num_map_layers: 3
+    num_agent_layers: 6
+    a2a_radius: 60
+    pl2pl_radius: 10
+    pl2a_radius: 30
+    time_span: 30

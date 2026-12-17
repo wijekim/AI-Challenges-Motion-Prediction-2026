@@ -1,0 +1,71 @@
+# LoRA 파인튜닝 config (train_lora.py 전용, 4070 SUPER 12GB 기준).
+# 대상: attention to_q/to_k/to_v/to_out(LoRA) + 두 token_predict_head(전체 학습) = 601,856 params(8.2%).
+# train_make.yaml과 구조 동일, 달라진 곳: lr / 에폭 / limit_train_batches / val_raw_dir / map_loss_weight.
+time_info: &time_info
+  num_historical_steps: 11
+  num_future_steps: 80
+  use_intention: True
+  token_size: 2048
+
+Dataset:
+  root:
+  train_batch_size: 1
+  val_batch_size: 1
+  test_batch_size: 1
+  shuffle: True
+  num_workers: 4
+  pin_memory: True
+  persistent_workers: True
+  train_raw_dir: ["data/processed/train_unseen_half"]
+  val_raw_dir: ["data/processed/val_quick"]   # 500 scene — 에폭마다 val_minADE 확인용
+  test_raw_dir:
+  transform: WaymoTargetBuilder
+  train_processed_dir:
+  val_processed_dir:
+  test_processed_dir:
+  dataset: "scalable"
+  <<: *time_info
+
+Trainer:
+  strategy: ddp_find_unused_parameters_false
+  accelerator: "gpu"
+  devices: 1
+  max_epochs: 6
+  check_val_every_n_epoch: 1
+  ckpt_every_n_epochs: 1
+  limit_train_batches: 0.2   # 에폭당 학습 데이터의 20%(≈7.4k step, 에폭마다 다른 부분집합)
+  limit_val_batches: 1.0
+  save_ckpt_path:
+  num_nodes: 1
+  mode:
+  ckpt_path:
+  precision: 32
+  accumulate_grad_batches: 1
+
+Model:
+  mode: "train"
+  predictor: "smart"
+  dataset: "waymo"
+  input_dim: 2
+  hidden_dim: 128
+  output_dim: 2
+  output_head: False
+  num_heads: 8
+  <<: *time_info
+  head_dim: 16
+  dropout: 0.1
+  num_freq_bands: 64
+  lr: 0.0001              # LoRA는 full FT(1e-5~5e-5)보다 10배 안팎 크게 줘야 학습됨. head도 같은 lr을 받음(param group 1개).
+  warmup_steps: 0
+  total_steps: 6          # max_epochs와 맞춤(epoch-anchored 스케줄: cosine이 에폭 단위로 감쇠)
+  inference_val_every_n_epochs: 1   # 에폭 끝마다 val_minADE/val_minFDE 로깅(LoRA가 붙은 상태 그대로라 merge 불필요)
+  map_loss_weight: 0.1
+  cat_k_num_k: 0          # LoRA 단독 효과를 보려고 CAT-K는 끔. 켜려면 32 + cat_k_temp: 1.0e-5
+  decoder:
+    <<: *time_info
+    num_map_layers: 3
+    num_agent_layers: 6
+    a2a_radius: 60
+    pl2pl_radius: 10
+    pl2a_radius: 30
+    time_span: 30

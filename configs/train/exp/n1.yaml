@@ -1,0 +1,74 @@
+# 방법 비교 A/B용 config (n1) — black_well/epoch=29 에서 시작하는 짧은 전체 파라미터 파인튜닝.
+# 공통: lr 1e-5 고정(에폭 1개짜리라 스케줄 없음), 4000스텝, 2000/4000스텝에서 체크포인트 저장, 학습 중 val 없음(exp/val 에서 별도 채점).
+# 이 실험에서 달라지는 것: 에이전트 토큰 노이즈(NAT) 끔
+time_info: &time_info
+  num_historical_steps: 11
+  num_future_steps: 80
+  use_intention: True
+  token_size: 2048
+
+Dataset:
+  root:
+  train_batch_size: 1
+  val_batch_size: 1
+  test_batch_size: 1
+  shuffle: True
+  num_workers: 4
+  pin_memory: True
+  persistent_workers: True
+  train_raw_dir: ["data/processed/train_unseen_half"]
+  val_raw_dir:
+  test_raw_dir:
+  transform: WaymoTargetBuilder
+  train_processed_dir:
+  val_processed_dir:
+  test_processed_dir:
+  dataset: "scalable"
+  agent_noise: False
+  <<: *time_info
+
+Trainer:
+  strategy: ddp_find_unused_parameters_false
+  accelerator: "gpu"
+  devices: 1
+  max_epochs: 1
+  check_val_every_n_epoch: 1
+  ckpt_every_n_steps: 2000
+  save_ckpt_path:
+  num_nodes: 1
+  mode:
+  ckpt_path:
+  precision: 32
+  accumulate_grad_batches: 1
+  limit_train_batches: 4000
+  empty_cache_every_n_steps: 1
+
+Model:
+  mode: "train"
+  predictor: "smart"
+  dataset: "waymo"
+  input_dim: 2
+  hidden_dim: 128
+  output_dim: 2
+  output_head: False
+  num_heads: 8
+  <<: *time_info
+  head_dim: 16
+  dropout: 0.1
+  num_freq_bands: 64
+  lr: 0.00001
+  warmup_steps: 0
+  total_steps: 1
+  inference_val_every_n_epochs: 0
+  map_loss_weight: 0.1
+  cat_k_num_k: 0
+  cat_k_temp: 1.0e-5
+  overpredict_weight: 0
+  decoder:
+    <<: *time_info
+    num_map_layers: 3
+    num_agent_layers: 6
+    a2a_radius: 60
+    pl2pl_radius: 10
+    pl2a_radius: 30
+    time_span: 30

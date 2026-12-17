@@ -1,0 +1,63 @@
+# 공식 baseline 검증 config — 공식 val split (hanam+jeju, 시간순)
+# val.py 표준 실행 및 evaluation/generate_submission.py 의 Model 파라미터 소스로 사용
+time_info: &time_info
+  num_historical_steps: 11
+  num_future_steps: 80
+  token_size: 2048
+
+Dataset:
+  root:
+  batch_size: 1
+  shuffle: False
+  num_workers: 4
+  pin_memory: True
+  persistent_workers: True
+  train_raw_dir:
+  val_raw_dir: ["/home/airlab/SMART/data/processed/val_quick"]
+  test_raw_dir:
+  TargetBuilder: WaymoTargetBuilder
+  train_processed_dir:
+  val_processed_dir:
+  test_processed_dir:
+  dataset: "scalable"
+  split_ratio: 0.9
+  <<: *time_info
+
+Trainer:
+  strategy: ddp_find_unused_parameters_false
+  accelerator: "gpu"
+  devices: 1
+  max_epochs: 10
+  save_ckpt_path:
+  num_nodes: 1
+  mode:
+  ckpt_path:
+  precision: 16
+  accumulate_grad_batches: 1
+
+Model:
+  mode: "validation"
+  predictor: "smart"
+  dataset: "waymo"
+  input_dim: 2
+  hidden_dim: 128
+  output_dim: 2
+  output_head: False
+  num_heads: 8
+  <<: *time_info
+  head_dim: 16
+  dropout: 0.1
+  num_freq_bands: 64
+  inference_beam_size: 200
+  rollout_n_internal: 12
+  lr: 0.00005
+  warmup_steps: 1
+  total_steps: 10
+  decoder:
+    <<: *time_info
+    num_map_layers: 3
+    num_agent_layers: 6
+    a2a_radius: 60
+    pl2pl_radius: 10
+    pl2a_radius: 30
+    time_span: 30
